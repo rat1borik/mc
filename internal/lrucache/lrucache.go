@@ -7,23 +7,23 @@ import (
 	"time"
 )
 
-type LRUCache[T comparable] interface {
+type LRUCache[T any] interface {
 	Get(k string) (T, error)
 }
 
-type lruCacheEl[T comparable] struct {
+type lruCacheEl[T any] struct {
 	value T
 	ready chan struct{}
 }
 
-type lruCache[T comparable] struct {
+type lruCache[T any] struct {
 	getter (func(string) T)
 	mu     sync.RWMutex
 	cache  map[string]*lruCacheEl[T]
 	q      queue.Queue[string]
 }
 
-func NewLRUCache[T comparable](cap int, getter func(string) T) LRUCache[T] {
+func NewLRUCache[T any](cap int, getter func(string) T) LRUCache[T] {
 	return &lruCache[T]{
 		cache:  make(map[string]*lruCacheEl[T]),
 		q:      queue.NewQueue[string](cap),
