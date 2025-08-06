@@ -39,11 +39,13 @@ func (lc *lruCache[T]) Get(k string) (T, error) {
 
 	lc.mu.RLock()
 
+	// Проверяем, есть ли элемент либо кто-то начал грузить
 	if val, ok := lc.cache[k]; ok {
 		lc.mu.RUnlock()
 
 		lc.q.MoveToEnd(k)
 
+		// Паркуемся в ожидании
 		<-val.ready
 		return val.value, nil
 	}
@@ -52,14 +54,14 @@ func (lc *lruCache[T]) Get(k string) (T, error) {
 	lc.mu.Lock()
 
 	// Повторная проверка — может кто-то уже вставил
-	if existing, ok := lc.cache[k]; ok {
+	if val, ok := lc.cache[k]; ok {
 		lc.mu.Unlock()
 
 		lc.q.MoveToEnd(k)
 
 		// Паркуемся в ожидании
-		<-existing.ready
-		return existing.value, nil
+		<-val.ready
+		return val.value, nil
 	}
 
 	el := &lruCacheEl[T]{
@@ -68,15 +70,20 @@ func (lc *lruCache[T]) Get(k string) (T, error) {
 
 	lc.cache[k] = el
 
+	// Сдвигаем очередь, смотрим что неактуально
 	popped, ok := lc.q.Enqueue(k)
 	if ok {
+		// Удаляем неактуальное
 		delete(lc.cache, popped)
 	}
 
 	lc.mu.Unlock()
 
+	// Cпокойно грузим, все горутины с данным ключом теперь ждут именно нас
 	got := lc.getter(k)
 	el.value = got
+
+	// Оповещаем о том, что все готово
 	close(el.ready)
 
 	return got, nil
